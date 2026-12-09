@@ -57,6 +57,21 @@ public final class GentvHomeContentSnapshot {
             boolean mediaGrid,
             String moreGroupTitle,
             String earlierGroupTitle) throws JSONException {
+        return build(states, packageName, title, emptyTitle, emptySubtitle,
+                actionSecret, mediaGrid, moreGroupTitle, earlierGroupTitle, true);
+    }
+
+    public static String build(
+            List<State> states,
+            String packageName,
+            String title,
+            String emptyTitle,
+            String emptySubtitle,
+            String actionSecret,
+            boolean mediaGrid,
+            String moreGroupTitle,
+            String earlierGroupTitle,
+            boolean includeImages) throws JSONException {
         JSONArray items = new JSONArray();
         Set<String> seenVideoIds = new HashSet<>();
         StringBuilder identity = new StringBuilder();
@@ -86,7 +101,7 @@ public final class GentvHomeContentSnapshot {
                         .put("activity", packageName + "/com.liskovsoft.smartyoutubetv2.tv.ui.main.SplashActivity")
                         .put("actionId", actionId);
 
-                if (video.getCardImageUrl() != null && !video.getCardImageUrl().isEmpty()) {
+                if (includeImages) {
                     item.put("image", "content://" + packageName
                             + ".gentv.images/cover/" + videoId);
                 }

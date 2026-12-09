@@ -11,10 +11,13 @@ import android.os.Messenger;
 import android.util.Log;
 
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.service.VideoStateService;
+import com.liskovsoft.smartyoutubetv2.common.app.models.playback.service.VideoStateService.State;
 import com.liskovsoft.smartyoutubetv2.common.gentv.GentvHomeContentSecurity;
 import com.liskovsoft.smartyoutubetv2.common.gentv.GentvHomeContentSnapshot;
 import com.liskovsoft.smartyoutubetv2.common.prefs.AppPrefs;
 import com.liskovsoft.smartyoutubetv2.tv.R;
+
+import java.util.List;
 
 /** GHCP 1 media-grid provider with a media-row fallback. */
 public final class GentvHomeContentService extends Service implements AppPrefs.ProfileChangeListener {
@@ -30,6 +33,8 @@ public final class GentvHomeContentService extends Service implements AppPrefs.P
     private Messenger mIncoming;
     private Messenger mCallback;
     private int mRequestToken;
+    private static volatile String sPreparedCovers = "";
+    private static volatile String sPreparingCovers = "";
 
     @Override
     public void onCreate() {
@@ -79,9 +84,13 @@ public final class GentvHomeContentService extends Service implements AppPrefs.P
 
         try {
             String actionSecret = GentvHomeContentSecurity.getActionSecret(this);
-            int stateCount = VideoStateService.instance(this).getStates().size();
+            List<State> states = VideoStateService.instance(this).getStates();
+            int stateCount = states.size();
+            String coverKey = GentvCoverProvider.coverKey(states);
+            boolean coversReady = coverKey.equals(sPreparedCovers);
+            prepareCovers(states);
             String snapshot = GentvHomeContentSnapshot.build(
-                    VideoStateService.instance(this).getStates(),
+                    states,
                     getPackageName(),
                     getString(R.string.gentv_continue_watching),
                     getString(R.string.gentv_nothing_to_continue),
@@ -89,7 +98,8 @@ public final class GentvHomeContentService extends Service implements AppPrefs.P
                     actionSecret,
                     requestData.getBoolean("mediaGrid", false),
                     getString(R.string.gentv_more_videos),
-                    getString(R.string.gentv_earlier_watched));
+                    getString(R.string.gentv_earlier_watched),
+                    coversReady);
 
             // Host identity or profile state may change while the private snapshot is built.
             // Never return content produced for a session that is no longer current.
@@ -114,6 +124,29 @@ public final class GentvHomeContentService extends Service implements AppPrefs.P
         }
 
         return true;
+    }
+
+    private void prepareCovers(List<State> states) {
+        String key = GentvCoverProvider.coverKey(states);
+        if (key.isEmpty() || key.equals(sPreparedCovers) || key.equals(sPreparingCovers)) {
+            return;
+        }
+        sPreparingCovers = key;
+        GentvCoverProvider.prefetch(this, states, () -> {
+            Handler handler = mHandler;
+            if (handler == null) {
+                return;
+            }
+            handler.post(() -> {
+                if (!key.equals(sPreparingCovers)) {
+                    return;
+                }
+                sPreparingCovers = "";
+                sPreparedCovers = key;
+                Log.i(TAG, "Covers prepared; refreshing GHCP snapshot");
+                invalidate();
+            });
+        });
     }
 
     private void invalidate() {

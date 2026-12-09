@@ -98,8 +98,12 @@ public class GentvHomeContentSnapshotTest {
 
         assertEquals(2, items.length());
         assertEquals("Completed", items.getJSONObject(0).getString("title"));
+        assertEquals("content://app.smarttube.gentv.images/cover/completed_1",
+                items.getJSONObject(0).getString("image"));
         assertEquals(0.99d, items.getJSONObject(0).getDouble("progress"), 0.0001d);
         assertEquals("Playable title", items.getJSONObject(1).getString("title"));
+        assertEquals("content://app.smarttube.gentv.images/cover/playable_1",
+                items.getJSONObject(1).getString("image"));
         assertEquals(0.25d, items.getJSONObject(1).getDouble("progress"), 0.0001d);
     }
 
