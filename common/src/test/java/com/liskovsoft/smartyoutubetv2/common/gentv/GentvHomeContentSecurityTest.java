@@ -4,6 +4,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 import static org.robolectric.Shadows.shadowOf;
 
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -26,6 +27,7 @@ import org.robolectric.shadows.ShadowPackageManager;
 @Config(sdk = 28, manifest = Config.NONE)
 public class GentvHomeContentSecurityTest {
     private static final String HOST_PACKAGE = "org.example.gentv.fork";
+    private static final String ORIGINAL_HOST_PACKAGE = "com.gentv.tv";
     private static final String DEFAULT_HOME_PACKAGE = "org.example.home";
     private static final int HOST_UID = 12001;
     private static final int DEFAULT_HOME_UID = 12002;
@@ -53,6 +55,57 @@ public class GentvHomeContentSecurityTest {
     }
 
     @Test
+    public void resolvesHostWithOnlyCommonHome() {
+        addLauncherMatch(installLauncher(HOST_PACKAGE, HOST_UID, (byte) 1), "android.intent.category.COMMON_HOME");
+
+        assertEquals(HOST_PACKAGE, resolve(HOST_UID));
+    }
+
+    @Test
+    public void resolvesHostWithOnlyCoocaaHome() {
+        addLauncherMatch(installLauncher(HOST_PACKAGE, HOST_UID, (byte) 1), "android.intent.category.HOME.CC");
+
+        assertEquals(HOST_PACKAGE, resolve(HOST_UID));
+    }
+
+    @Test
+    public void resolvesOriginalGenTvWhenRomHidesAllHomeCategories() {
+        installLauncher(ORIGINAL_HOST_PACKAGE, HOST_UID, (byte) 1);
+
+        assertEquals(ORIGINAL_HOST_PACKAGE, resolve(HOST_UID));
+    }
+
+    @Test
+    public void rejectsOriginalGenTvWithSharedUserIdOrDisabledApplication() {
+        PackageInfo host = installLauncher(ORIGINAL_HOST_PACKAGE, HOST_UID, (byte) 1);
+        host.sharedUserId = "org.example.shared";
+        assertNull(resolve(HOST_UID));
+
+        host.sharedUserId = null;
+        host.applicationInfo.enabled = false;
+        assertNull(resolve(HOST_UID));
+    }
+
+    @Test
+    public void resolvesHomeActivityEnabledByComponentOverride() {
+        PackageInfo host = installLauncher(HOST_PACKAGE, HOST_UID, (byte) 1);
+        host.activities[0].enabled = false;
+        addLauncherMatch(host, "android.intent.category.COMMON_HOME");
+        setLauncherEnabledSetting(host, PackageManager.COMPONENT_ENABLED_STATE_ENABLED);
+
+        assertEquals(HOST_PACKAGE, resolve(HOST_UID));
+    }
+
+    @Test
+    public void rejectsHomeActivityDisabledByComponentOverride() {
+        PackageInfo host = installLauncher(HOST_PACKAGE, HOST_UID, (byte) 1);
+        addLauncherMatch(host, Intent.CATEGORY_HOME);
+        setLauncherEnabledSetting(host, PackageManager.COMPONENT_ENABLED_STATE_DISABLED);
+
+        assertNull(resolve(HOST_UID));
+    }
+
+    @Test
     public void rejectsNonPositiveAndUnmappedUids() {
         addLauncherMatch(installLauncher(HOST_PACKAGE, HOST_UID, (byte) 1), Intent.CATEGORY_HOME);
         mPackageManager.setPackagesForUid(0, HOST_PACKAGE);
@@ -62,6 +115,10 @@ public class GentvHomeContentSecurityTest {
         assertNull(resolve(-1));
         assertNull(resolve(HOST_UID + 1));
         mPackageManager.setPackagesForUid(HOST_UID);
+        assertNull(resolve(HOST_UID));
+        mPackageManager.setPackagesForUid(HOST_UID, "");
+        assertNull(resolve(HOST_UID));
+        mPackageManager.setPackagesForUid(HOST_UID, (String) null);
         assertNull(resolve(HOST_UID));
     }
 
@@ -104,7 +161,8 @@ public class GentvHomeContentSecurityTest {
     public void rejectsUnexportedHomeActivity() {
         PackageInfo host = installLauncher(HOST_PACKAGE, HOST_UID, (byte) 1);
         host.activities[0].exported = false;
-        addLauncherMatch(host, Intent.CATEGORY_HOME);
+        addLauncherMatch(host, "android.intent.category.HOME.CC");
+        setLauncherEnabledSetting(host, PackageManager.COMPONENT_ENABLED_STATE_ENABLED);
 
         assertNull(resolve(HOST_UID));
     }
@@ -152,6 +210,11 @@ public class GentvHomeContentSecurityTest {
         match.match = IntentFilter.MATCH_CATEGORY_EMPTY;
         mPackageManager.addResolveInfoForIntentNoDefaults(intent, match);
         return match;
+    }
+
+    private void setLauncherEnabledSetting(PackageInfo host, int setting) {
+        ComponentName launcher = new ComponentName(host.packageName, host.activities[0].name);
+        mContext.getPackageManager().setComponentEnabledSetting(launcher, setting, PackageManager.DONT_KILL_APP);
     }
 
     private String resolve(int uid) {

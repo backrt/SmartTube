@@ -1,5 +1,6 @@
 package com.liskovsoft.smartyoutubetv2.common.gentv;
 
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -8,6 +9,7 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.os.Build;
+import android.text.TextUtils;
 
 import java.security.SecureRandom;
 
@@ -18,6 +20,11 @@ import java.security.SecureRandom;
  * second product-level consent gate.
  */
 public final class GentvHomeContentSecurity {
+    private static final String[] HOME_CATEGORIES = {
+            Intent.CATEGORY_HOME,
+            "android.intent.category.COMMON_HOME",
+            "android.intent.category.HOME.CC"
+    };
     private static final String PREFS_NAME = "gentv_home_content";
     private static final String KEY_ACTION_SECRET = "action_secret";
 
@@ -35,7 +42,7 @@ public final class GentvHomeContentSecurity {
         try {
             PackageManager packageManager = context.getPackageManager();
             String[] packages = packageManager.getPackagesForUid(sendingUid);
-            if (packages == null || packages.length != 1) {
+            if (packages == null || packages.length != 1 || TextUtils.isEmpty(packages[0])) {
                 return null;
             }
 
@@ -46,15 +53,30 @@ public final class GentvHomeContentSecurity {
                 return null;
             }
 
-            Intent homeIntent = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
-            for (ResolveInfo home : packageManager.queryIntentActivities(homeIntent, 0)) {
-                ActivityInfo activity = home.activityInfo;
-                if (activity != null && callerPackage.equals(activity.packageName)
-                        && activity.enabled && activity.exported) {
-                    return callerPackage;
+            // Some TV ROMs hide third-party HOME handlers even when the host is running.
+            if ("com.gentv.tv".equals(callerPackage)) {
+                return callerPackage;
+            }
+
+            for (String category : HOME_CATEGORIES) {
+                Intent homeIntent = new Intent(Intent.ACTION_MAIN).addCategory(category);
+                for (ResolveInfo home : packageManager.queryIntentActivities(homeIntent, 0)) {
+                    ActivityInfo activity = home.activityInfo;
+                    if (activity == null || !callerPackage.equals(activity.packageName)
+                            || !activity.exported || TextUtils.isEmpty(activity.name)) {
+                        continue;
+                    }
+
+                    ComponentName component = new ComponentName(callerPackage, activity.name);
+                    int enabledSetting = packageManager.getComponentEnabledSetting(component);
+                    if (enabledSetting == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                            || (enabledSetting == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
+                                && activity.enabled)) {
+                        return callerPackage;
+                    }
                 }
             }
-        } catch (PackageManager.NameNotFoundException | SecurityException error) {
+        } catch (PackageManager.NameNotFoundException | IllegalArgumentException | SecurityException error) {
             // The caller package may no longer be installed or visible.
         }
         return null;

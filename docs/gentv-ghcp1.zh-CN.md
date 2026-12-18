@@ -18,7 +18,9 @@
 2. 在 GenTV 的“桌面内容 / Gen扩展”中允许 SmartTube。
 3. 把 SmartTube 放到第一行；图标获焦后 GenTV 会按 GHCP 1 请求内容。
 
-Service 使用 Android 提供的 `Message.sendingUid` 校验桌面宿主。UID 必须为正数且只对应一个包，应用必须已启用、未声明 `sharedUserId`，并提供已启用且已导出的 `ACTION_MAIN` + `CATEGORY_HOME` Activity。满足这些条件的 GHCP 1 宿主可使用不同包名和签名，系统默认桌面也可另选。封面 Provider 对读取方执行同一校验。
+Service 使用 Android 提供的 `Message.sendingUid` 校验桌面宿主。UID 必须为正数且只对应一个非空包名，应用必须已启用且未声明 `sharedUserId`。封面 Provider 对读取方执行同一校验。
+
+基础校验通过后，原版包名 `com.gentv.tv` 可通过校验，兼容屏蔽所有桌面类别查询的电视 ROM。其他包名依次查询 `ACTION_MAIN` 搭配 `CATEGORY_HOME`、`android.intent.category.COMMON_HOME` 和 `android.intent.category.HOME.CC`。任一结果中存在同包、已导出且有效启用的 Activity 即可通过，无需设为系统默认桌面。组件有显式启用或禁用设置时按该设置判定，处于默认状态时读取 Activity 声明的启用值。
 
 SmartTube 不增加第二个 GenTV 开关。私有卡片动作使用本机 HMAC 防伪。切换 SmartTube 账号/资料或 Service 销毁时会向当前 GHCP 会话发送 `INVALIDATE`，使宿主清除旧内容。
 
