@@ -1,5 +1,5 @@
 <resources>
     <string name="search_label">SmartTube</string>
     <string name="settings_description">SmartTube Videos</string>
-    <string translatable="false" name="search_authority">org.smarttube.stable</string>
+    <item type="string" name="search_authority" translatable="false">@string/stable_search_authority</item>
 </resources>

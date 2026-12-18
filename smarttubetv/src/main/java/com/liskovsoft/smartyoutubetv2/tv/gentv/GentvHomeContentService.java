@@ -68,7 +68,8 @@ public final class GentvHomeContentService extends Service implements AppPrefs.P
             Log.w(TAG, "Ignored malformed request");
             return true;
         }
-        if (!GentvHomeContentSecurity.isAuthorizedHost(this, request.sendingUid)) {
+        String callerPackage = GentvHomeContentSecurity.resolveTrustedHostPackage(this, request.sendingUid);
+        if (callerPackage == null) {
             Log.w(TAG, "Rejected request uid=" + request.sendingUid);
             return true;
         }
@@ -103,7 +104,7 @@ public final class GentvHomeContentService extends Service implements AppPrefs.P
 
             // Host identity or profile state may change while the private snapshot is built.
             // Never return content produced for a session that is no longer current.
-            if (!GentvHomeContentSecurity.isAuthorizedHost(this, request.sendingUid)
+            if (!callerPackage.equals(GentvHomeContentSecurity.resolveTrustedHostPackage(this, request.sendingUid))
                     || actionSecret == null
                     || !actionSecret.equals(GentvHomeContentSecurity.getActionSecret(this))) {
                 invalidate();

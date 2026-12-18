@@ -9,7 +9,7 @@
 - 数据源：SmartTube 已保存在电视本地的播放状态，不在 GHCP 请求期间联网。
 - 字段：视频标题、副标题、播放进度和同包播放动作。
 - 点击卡片：GenTV 打开 SmartTube 的 `SplashActivity`，SmartTube 校验带 HMAC 的 `v:<id>:<signature>` 动作后继续播放。
-- 图片：通过本包只读 `content://<包名>.gentv.images/cover/<videoId>` 提供。Provider 只接受 GenTV UID，只读取 SmartTube 已有的 Glide 磁盘缓存，600 ms 超时且单图不超过 2 MiB；不联网，缓存未命中时 GenTV 保留文字卡。
+- 图片通过本包只读 `content://<包名>.gentv.images/cover/<videoId>` 提供。Provider 校验 Binder 调用者 UID，只读取 SmartTube 已有的 Glide 磁盘缓存，查找上限为 250 ms，单图不超过 2 MiB。缓存未命中时 GenTV 保留文字卡。
 - 隐私：快照标记为 `personal`；展示许可由 GenTV 的“桌面内容 / Gen扩展”页面管理。
 
 ## GenTV 启用方式
@@ -18,7 +18,9 @@
 2. 在 GenTV 的“桌面内容 / Gen扩展”中允许 SmartTube。
 3. 把 SmartTube 放到第一行；图标获焦后 GenTV 会按 GHCP 1 请求内容。
 
-SmartTube 不增加第二个 GenTV 开关。Service 检查 Android 提供的 `Message.sendingUid` 及 UID 所属包名；私有卡片动作使用本机 HMAC 防伪。切换 SmartTube 账号/资料或 Service 销毁时会向当前 GHCP 会话发送 `INVALIDATE`，使宿主清除旧内容。
+Service 使用 Android 提供的 `Message.sendingUid` 校验桌面宿主。UID 必须为正数且只对应一个包，应用必须已启用、未声明 `sharedUserId`，并提供已启用且已导出的 `ACTION_MAIN` + `CATEGORY_HOME` Activity。满足这些条件的 GHCP 1 宿主可使用不同包名和签名，系统默认桌面也可另选。封面 Provider 对读取方执行同一校验。
+
+SmartTube 不增加第二个 GenTV 开关。私有卡片动作使用本机 HMAC 防伪。切换 SmartTube 账号/资料或 Service 销毁时会向当前 GHCP 会话发送 `INVALIDATE`，使宿主清除旧内容。
 
 ## 构建与检查
 
@@ -28,7 +30,9 @@ SmartTube 不增加第二个 GenTV 开关。Service 检查 Android 提供的 `Me
 ./gradlew :common:testStbetaDebugUnitTest :smarttubetv:assembleStbetaDebug
 ```
 
-APK 输出在 `smarttubetv/build/outputs/apk/`。不同 flavor 的包名保持上游定义：beta 为 `org.smarttube.beta`，stable 为 `org.smarttube.stable`，F-Droid 为 `app.smarttube.fdroid`。
+APK 输出在 `smarttubetv/build/outputs/apk/`。beta 的包名为 `org.smarttube.beta`，stable 为 `org.smarttube.stable.backrt`，F-Droid 为 `app.smarttube.fdroid`。
+
+stable 的 Release 签名读取仓库同级目录下的 `backrt-gentv-release.jks`，别名为 `backrt`。在宿主机通过环境变量 `BACKRT_KEYSTORE_PASSWORD` 提供签名密码后，运行 `./gradlew :smarttubetv:assembleStstableRelease`。
 
 ## GHCP 1 实现映射
 
@@ -41,6 +45,6 @@ APK 输出在 `smarttubetv/build/outputs/apk/`。不同 flavor 的包名保持�
 | 响应预算 | 只读取内存/本地偏好，不发起网络请求 |
 | 内容上限 | `media_grid` 最多 9 项，回退 `media_row` 最多 6 项；标题、ID、副标题和分组均按 GHCP 1 上限清理和截断 |
 | 动作边界 | 只接受同包 `SplashActivity` 和 HMAC 校验通过的 `v:<id>:<signature>`，不接收 Intent flags、任意 extras 或跨包目标 |
-| 图片边界 | 只发送本包 `content://` URI；Provider 校验 GenTV UID，并只读取已有本地缓存 |
+| 图片边界 | 只发送本包 `content://` URI。Provider 按同一桌面宿主规则校验 Binder UID，读取已有本地缓存 |
 
 当前实现面向 Android 5.0/API 21 及以上的 GHCP 1 宿主。GenTV 自身在更旧 Android 上不会发现或绑定插件。

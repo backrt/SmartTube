@@ -36,7 +36,11 @@ android {
 
     productFlavors {
         stbeta {}
-        ststable {}
+        ststable {
+            def searchAuthority = rootProject.ext.stableApplicationId
+            resValue "string", "stable_search_authority", searchAuthority
+            resValue "string", "search_suggest_intent_data", "content://${searchAuthority}/video"
+        }
         stfdroid {}
     }
 }

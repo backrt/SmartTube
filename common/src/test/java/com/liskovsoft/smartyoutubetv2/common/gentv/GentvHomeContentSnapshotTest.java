@@ -67,12 +67,16 @@ public class GentvHomeContentSnapshotTest {
         }
 
         JSONObject snapshot = new JSONObject(GentvHomeContentSnapshot.build(
-                states, "org.smarttube.stable", "Recently watched", "Nothing yet", "Nothing here",
+                states, "org.smarttube.stable.backrt", "Recently watched", "Nothing yet", "Nothing here",
                 ACTION_SECRET, true, "More videos", "Earlier watched"));
         JSONArray items = snapshot.getJSONArray("items");
 
         assertEquals("media_grid", snapshot.getString("template"));
         assertEquals(9, items.length());
+        assertEquals("org.smarttube.stable.backrt/com.liskovsoft.smartyoutubetv2.tv.ui.main.SplashActivity",
+                items.getJSONObject(0).getString("activity"));
+        assertEquals("content://org.smarttube.stable.backrt.gentv.images/cover/grid_video_10",
+                items.getJSONObject(0).getString("image"));
         assertFalse(items.getJSONObject(2).has("group"));
         assertEquals("More videos", items.getJSONObject(3).getString("group"));
         assertEquals("Earlier watched", items.getJSONObject(6).getString("group"));

@@ -27,17 +27,23 @@ apply plugin: 'com.android.application'
 def keystorePropertiesFile = rootProject.file("keystore.properties")
 def keystoreProperties = new Properties()
 if (keystorePropertiesFile.exists()) {
-    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+    keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
 }
+def backrtSigningPassword = providers.environmentVariable("BACKRT_KEYSTORE_PASSWORD").orNull
 
-// The first letter of the flavor name must be in uppercase
-if (new File("${projectDir}/google-services.json").exists() && (getGradle().getStartParameter().getTaskRequests().toString().contains("Stbeta") ||
-        getGradle().getStartParameter().getTaskRequests().toString().contains("Ststable"))) {
+// The Backrt stable package has no Firebase client registration.
+if (file("google-services.json").exists() && gradle.startParameter.taskNames.any { it.contains("Stbeta") }) {
     // Google Services Gradle plugin (transforms google-services.json file)
     apply plugin: 'com.google.gms.google-services'
 
     // Apply the Crashlytics Gradle plugin
     apply plugin: 'com.google.firebase.crashlytics'
+
+    tasks.withType(com.google.gms.googleservices.GoogleServicesTask).configureEach {
+        if (name.startsWith("processStstable")) {
+            enabled = false
+        }
+    }
 }
 
 android {
@@ -57,7 +63,7 @@ android {
         applicationId "app.smarttube"
         minSdkVersion project.properties.minSdkVersion
         targetSdkVersion project.properties.targetSdkVersion
-        versionCode 2483
+        versionCode 2484
         versionName "32.93"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField "long", "TIMESTAMP", System.currentTimeMillis() + "L"
@@ -89,6 +95,12 @@ android {
     }
 
     signingConfigs {
+        backrt {
+            storeFile = rootProject.file("../backrt-gentv-release.jks")
+            storePassword = backrtSigningPassword
+            keyAlias = "backrt"
+            keyPassword = backrtSigningPassword
+        }
         release {
             if (keystorePropertiesFile.exists()) {
                 storeFile = file(keystoreProperties['storeFile'])
@@ -107,7 +119,9 @@ android {
 
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
 
-            if (keystorePropertiesFile.exists()) {
+            if (backrtSigningPassword) {
+                signingConfig signingConfigs.backrt
+            } else if (keystorePropertiesFile.exists()) {
                 signingConfig signingConfigs.release
             }
         }
@@ -164,7 +178,7 @@ android {
             targetSdkVersion project.properties.compileSdkVersion
         }
         ststable {
-            applicationId "org.smarttube.stable"
+            applicationId rootProject.ext.stableApplicationId
             targetSdkVersion project.properties.compileSdkVersion
         }
         stfdroid {
@@ -239,10 +253,6 @@ dependencies {
     // Add the Firebase Crashlytics SDK.
 
     stbetaImplementation('com.google.firebase:firebase-crashlytics:' + firebaseCrashlyticsVersion) {
-        transitive = true
-    }
-
-    ststableImplementation('com.google.firebase:firebase-crashlytics:' + firebaseCrashlyticsVersion) {
         transitive = true
     }
 

@@ -27,6 +27,8 @@ buildscript {
     }
 }
 
+ext.stableApplicationId = 'org.smarttube.stable.backrt'
+
 allprojects {
     repositories {
         google()

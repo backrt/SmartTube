@@ -51,7 +51,7 @@ public final class GentvCoverProvider extends ContentProvider {
         Context context = getContext();
         if (context == null
                 || (!"r".equals(mode) && !"rt".equals(mode))
-                || !GentvHomeContentSecurity.isAuthorizedHost(context, Binder.getCallingUid())) {
+                || GentvHomeContentSecurity.resolveTrustedHostPackage(context, Binder.getCallingUid()) == null) {
             throw new FileNotFoundException("Caller is not allowed");
         }
 

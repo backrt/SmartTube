@@ -1,11 +1,15 @@
 package com.liskovsoft.smartyoutubetv2.common.gentv;
 
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.ActivityInfo;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.os.Build;
 
 import java.security.SecureRandom;
-import java.util.Arrays;
 
 /**
  * Protocol caller validation and opaque action protection for GHCP 1.
@@ -14,8 +18,6 @@ import java.util.Arrays;
  * second product-level consent gate.
  */
 public final class GentvHomeContentSecurity {
-    public static final String HOST_PACKAGE = "com.gentv.tv";
-
     private static final String PREFS_NAME = "gentv_home_content";
     private static final String KEY_ACTION_SECRET = "action_secret";
 
@@ -23,20 +25,39 @@ public final class GentvHomeContentSecurity {
     }
 
     /**
-     * Verifies the Android-assigned sending UID. Caller-provided package names
-     * and protocol bundle fields are never used as identity.
+     * Resolves the package of an eligible HOME host from its Android-assigned UID.
      */
-    public static boolean isAuthorizedHost(Context context, int sendingUid) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
-            return false;
+    public static String resolveTrustedHostPackage(Context context, int sendingUid) {
+        if (sendingUid <= 0 || Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
+            return null;
         }
 
         try {
-            String[] packages = context.getPackageManager().getPackagesForUid(sendingUid);
-            return packages != null && Arrays.asList(packages).contains(HOST_PACKAGE);
-        } catch (SecurityException error) {
-            return false;
+            PackageManager packageManager = context.getPackageManager();
+            String[] packages = packageManager.getPackagesForUid(sendingUid);
+            if (packages == null || packages.length != 1) {
+                return null;
+            }
+
+            String callerPackage = packages[0];
+            PackageInfo packageInfo = packageManager.getPackageInfo(callerPackage, 0);
+            if (packageInfo.sharedUserId != null || packageInfo.applicationInfo == null
+                    || !packageInfo.applicationInfo.enabled) {
+                return null;
+            }
+
+            Intent homeIntent = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
+            for (ResolveInfo home : packageManager.queryIntentActivities(homeIntent, 0)) {
+                ActivityInfo activity = home.activityInfo;
+                if (activity != null && callerPackage.equals(activity.packageName)
+                        && activity.enabled && activity.exported) {
+                    return callerPackage;
+                }
+            }
+        } catch (PackageManager.NameNotFoundException | SecurityException error) {
+            // The caller package may no longer be installed or visible.
         }
+        return null;
     }
 
     public static synchronized String getActionSecret(Context context) {
